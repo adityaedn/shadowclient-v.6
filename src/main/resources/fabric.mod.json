@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "id": "shadowclient",
+  "version": "${version}",
+  "name": "Shadow Client",
+  "description": "A lightweight client-side Fabric module menu with HUD tools, reversible performance presets, custom screens, compatibility guards and multiplayer Safe Mode for Minecraft 1.21.11.",
+  "authors": [
+    "Shadow"
+  ],
+  "license": "MIT",
+  "icon": "assets/shadowclient/icon.png",
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "com.shadowclient.ShadowClient"
+    ]
+  },
+  "mixins": [
+    "shadowclient.mixins.json"
+  ],
+  "depends": {
+    "fabricloader": ">=0.18.1",
+    "minecraft": "1.21.11",
+    "fabric-api": "*",
+    "java": ">=21"
+  },
+  "suggests": {
+    "modmenu": "*",
+    "sodium": "*",
+    "lithium": "*",
+    "modernfix": "*",
+    "immediatelyfast": "*",
+    "entityculling": "*"
+  }
+}

@@ -1,0 +1,17 @@
+home_singleplayer=219,39
+home_multiplayer=202,39
+home_modules=148,39
+home_options=135,39
+tab_mods=72,32
+tab_visuals=99,32
+tab_hud=56,32
+tab_performance=169,32
+tab_settings=114,32
+filter_all=114,32
+filter_combat=82,32
+filter_movement=107,32
+filter_visuals=75,32
+filter_hud=52,32
+filter_utility=64,32
+filter_performance=127,32
+filter_world=64,32

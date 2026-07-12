@@ -1,0 +1,11 @@
+{
+  "required": false,
+  "package": "com.shadowclient.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "SplashOverlayMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 0
+  }
+}

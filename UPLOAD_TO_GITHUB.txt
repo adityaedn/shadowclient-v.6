@@ -1,0 +1,12 @@
+SHADOW CLIENT v0.5.9 — PHASE 1
+
+1. Delete the old repository contents or create a clean repository.
+2. Upload every file and folder from this source package, including .github.
+3. Open GitHub Actions.
+4. Run “Build Shadow Client V2”.
+5. Download the artifact named:
+   ShadowClientV2-v0.5.9-center-band-hotfix
+6. Remove every older Shadow Client JAR from the mods folder.
+7. Install only ShadowClientV2-v0.5.9.jar.
+
+This phase intentionally changes only the home and loading screens. The Right Shift menu remains for Phase 2.

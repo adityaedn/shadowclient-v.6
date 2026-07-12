@@ -1,0 +1,252 @@
+name: Build Shadow Client V2
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: shadow-client-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build and verify Minecraft 1.21.11 mod
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: gradle
+
+      - name: Set up Gradle 9.2.0
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.2.0"
+          cache-read-only: false
+
+      - name: Validate Phase 1 and Phase 2 source
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          required=(
+            build.gradle
+            settings.gradle
+            gradle.properties
+            src/main/resources/fabric.mod.json
+            src/main/resources/shadowclient.mixins.json
+            src/main/resources/assets/shadowclient/icon.png
+            src/main/resources/assets/shadowclient/textures/gui/home_background.png
+            src/main/resources/assets/shadowclient/textures/gui/home/blueprint_static_overlay.png
+            src/main/resources/assets/shadowclient/textures/gui/home/version.png
+            src/main/resources/assets/shadowclient/textures/gui/home/visibility_visible.png
+            src/main/resources/assets/shadowclient/textures/gui/home/visibility_hidden.png
+            src/main/resources/assets/shadowclient/textures/gui/home/runtime_singleplayer.png
+            src/main/resources/assets/shadowclient/textures/gui/home/runtime_multiplayer.png
+            src/main/resources/assets/shadowclient/textures/gui/home/runtime_store.png
+            src/main/resources/assets/shadowclient/textures/gui/home/runtime_options.png
+            src/main/resources/assets/shadowclient/textures/gui/home/toast_info.png
+            src/main/resources/assets/shadowclient/textures/gui/loading/background.png
+            src/main/resources/assets/shadowclient/textures/gui/loading/blueprint_overlay.png
+            src/main/java/com/shadowclient/ShadowClient.java
+            src/main/java/com/shadowclient/config/ShadowConfig.java
+            src/main/java/com/shadowclient/hud/HudLayoutManager.java
+            src/main/java/com/shadowclient/hud/ShadowHud.java
+            src/main/java/com/shadowclient/module/ModuleManager.java
+            src/main/java/com/shadowclient/runtime/ShadowRuntime.java
+            src/main/java/com/shadowclient/setting/ModuleSettings.java
+            src/main/java/com/shadowclient/screen/GlassUi.java
+            src/main/java/com/shadowclient/screen/ShadowHomeScreen.java
+            src/main/java/com/shadowclient/screen/ShadowModulesScreen.java
+            src/main/java/com/shadowclient/screen/ShadowModuleSettingsScreen.java
+            src/main/java/com/shadowclient/screen/ShadowClientSettingsScreen.java
+            src/main/java/com/shadowclient/screen/ShadowHudEditorScreen.java
+            src/main/java/com/shadowclient/mixin/SplashOverlayMixin.java
+          )
+
+          for file in "${required[@]}"; do
+            test -f "$file" || { echo "Missing required file: $file"; exit 1; }
+          done
+
+          python - <<'PY'
+          import json
+          import struct
+          from pathlib import Path
+
+          root = Path('.')
+          for path in root.rglob('*'):
+              if path.is_file() and path.read_bytes()[:3] == b'\xef\xbb\xbf':
+                  raise SystemExit(f'UTF-8 BOM found in {path}')
+
+          for path in (
+              Path('src/main/resources/fabric.mod.json'),
+              Path('src/main/resources/shadowclient.mixins.json'),
+              Path('src/main/resources/assets/shadowclient/lang/en_us.json'),
+          ):
+              json.loads(path.read_text(encoding='utf-8'))
+              print(f'Validated JSON: {path}')
+
+          expected_pngs = {
+              'src/main/resources/assets/shadowclient/textures/gui/home_background.png': (1536, 864),
+              'src/main/resources/assets/shadowclient/textures/gui/home/blueprint_static_overlay.png': (1536, 864),
+              'src/main/resources/assets/shadowclient/textures/gui/home/version.png': (140, 32),
+              'src/main/resources/assets/shadowclient/textures/gui/home/visibility_visible.png': (96, 80),
+              'src/main/resources/assets/shadowclient/textures/gui/home/visibility_visible_hover.png': (96, 80),
+              'src/main/resources/assets/shadowclient/textures/gui/home/visibility_hidden.png': (96, 80),
+              'src/main/resources/assets/shadowclient/textures/gui/home/visibility_hidden_hover.png': (96, 80),
+              'src/main/resources/assets/shadowclient/textures/gui/home/runtime_singleplayer.png': (409, 52),
+              'src/main/resources/assets/shadowclient/textures/gui/home/runtime_multiplayer.png': (409, 52),
+              'src/main/resources/assets/shadowclient/textures/gui/home/runtime_store.png': (409, 52),
+              'src/main/resources/assets/shadowclient/textures/gui/home/runtime_options.png': (409, 52),
+              **{f'src/main/resources/assets/shadowclient/textures/gui/home/hover/main/frame_{i}.png': (409, 52) for i in range(9)},
+              **{f'src/main/resources/assets/shadowclient/textures/gui/home/hover/utility/frame_{i}.png': (59, 50) for i in range(9)},
+              'src/main/resources/assets/shadowclient/textures/gui/loading/background.png': (1536, 864),
+              'src/main/resources/assets/shadowclient/textures/gui/loading/blueprint_overlay.png': (1536, 864),
+          }
+
+          for name, expected in expected_pngs.items():
+              data = Path(name).read_bytes()
+              if data[:8] != b'\x89PNG\r\n\x1a\n':
+                  raise SystemExit(f'Invalid PNG signature: {name}')
+              width, height = struct.unpack('>II', data[16:24])
+              if (width, height) != expected:
+                  raise SystemExit(f'Unexpected PNG size for {name}: {(width, height)} != {expected}')
+              print(f'Validated PNG: {name} {width}x{height}')
+
+          source_checks = {
+              'src/main/java/com/shadowclient/ShadowClient.java': [
+                  'public static final String VERSION = "0.6.0"',
+                  'ShadowClientSettingsScreen',
+                  'ShadowHudEditorScreen',
+              ],
+              'src/main/java/com/shadowclient/screen/ShadowModulesScreen.java': [
+                  'super(Text.literal("MODS"))',
+                  '.filter(ShadowModule::implemented)',
+                  'new ShadowModuleSettingsScreen',
+                  'new ShadowHudEditorScreen',
+                  'new ShadowClientSettingsScreen',
+              ],
+              'src/main/java/com/shadowclient/screen/ShadowHomeScreen.java': [
+                  'PlayerSkinDrawer.draw',
+                  'Action.INFO',
+                  'drawLiveAccount',
+              ],
+              'src/main/java/com/shadowclient/config/ShadowConfig.java': [
+                  'ModuleSettings.toJson()',
+                  'HudLayoutManager.toJson()',
+              ],
+              'src/main/java/com/shadowclient/screen/ShadowHudEditorScreen.java': [
+                  'HudLayoutManager.setPixels',
+                  'Reset All',
+              ],
+          }
+          for name, needles in source_checks.items():
+              text = Path(name).read_text(encoding='utf-8')
+              for needle in needles:
+                  if needle not in text:
+                      raise SystemExit(f'Missing source marker in {name}: {needle}')
+
+          forbidden = [
+              Path('src/main/java/com/shadowclient/screen/ShadowHomeScreen.java'),
+              Path('src/main/java/com/shadowclient/screen/ShadowModulesScreen.java'),
+              Path('src/main/java/com/shadowclient/screen/ShadowModuleSettingsScreen.java'),
+              Path('src/main/java/com/shadowclient/screen/ShadowClientSettingsScreen.java'),
+              Path('src/main/java/com/shadowclient/screen/ShadowHudEditorScreen.java'),
+              Path('src/main/java/com/shadowclient/mixin/SplashOverlayMixin.java'),
+          ]
+          for path in forbidden:
+              if 'applyBlur(' in path.read_text(encoding='utf-8'):
+                  raise SystemExit(f'Unsafe framebuffer blur call found: {path}')
+          PY
+
+          grep -Fq 'minecraft_version=1.21.11' gradle.properties
+          grep -Fq 'mod_version=0.6.0' gradle.properties
+
+      - name: Clean build
+        run: gradle clean build --stacktrace --warning-mode all --no-daemon
+
+      - name: Verify and stage playable JAR
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          mapfile -t jars < <(
+            find build/libs -maxdepth 1 -type f -name '*.jar' \
+              ! -name '*-sources.jar' ! -name '*-dev.jar' | sort
+          )
+
+          if [[ "${#jars[@]}" -ne 1 ]]; then
+            echo "Expected exactly one playable JAR, found ${#jars[@]}"
+            printf '%s\n' "${jars[@]:-<none>}"
+            exit 1
+          fi
+
+          jar_file="${jars[0]}"
+          required_entries=(
+            fabric.mod.json
+            shadowclient.mixins.json
+            com/shadowclient/ShadowClient.class
+            com/shadowclient/config/ShadowConfig.class
+            com/shadowclient/hud/HudLayoutManager.class
+            com/shadowclient/hud/ShadowHud.class
+            com/shadowclient/setting/ModuleSettings.class
+            com/shadowclient/screen/ShadowHomeScreen.class
+            com/shadowclient/screen/ShadowModulesScreen.class
+            com/shadowclient/screen/ShadowModuleSettingsScreen.class
+            com/shadowclient/screen/ShadowClientSettingsScreen.class
+            com/shadowclient/screen/ShadowHudEditorScreen.class
+            com/shadowclient/mixin/SplashOverlayMixin.class
+            assets/shadowclient/textures/gui/home_background.png
+            assets/shadowclient/textures/gui/home/blueprint_static_overlay.png
+            assets/shadowclient/textures/gui/home/version.png
+            assets/shadowclient/textures/gui/loading/background.png
+            assets/shadowclient/textures/gui/loading/blueprint_overlay.png
+          )
+
+          jar tf "$jar_file" > build/jar-contents.txt
+          for entry in "${required_entries[@]}"; do
+            grep -Fxq "$entry" build/jar-contents.txt || {
+              echo "Missing JAR entry: $entry"
+              exit 1
+            }
+          done
+
+          mkdir -p build/release
+          cp "$jar_file" build/release/ShadowClientV2-v0.6.0.jar
+          sha256sum build/release/ShadowClientV2-v0.6.0.jar \
+            > build/release/ShadowClientV2-v0.6.0.sha256
+
+          echo "Verified playable JAR: $jar_file"
+          ls -lah build/release
+
+      - name: Upload verified playable JAR
+        uses: actions/upload-artifact@v4
+        with:
+          name: ShadowClientV2-v0.6.0-phase2-mods-hud-editor
+          path: build/release/
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload reports when build fails
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ShadowClientV2-v0.6.0-failure-reports
+          path: |
+            build/reports/**
+            build/jar-contents.txt
+          if-no-files-found: ignore
+          retention-days: 7
